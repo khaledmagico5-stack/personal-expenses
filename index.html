@@ -55,6 +55,9 @@ main{padding:0 14px 10px;max-width:520px;margin:0 auto}
 .btn.ghost:disabled{color:#a8a29e;border-color:#e7e5e4}
 .btn.sm{padding:10px;font-size:14px;border-radius:12px}
 input[type=text],input[type=number],input[type=date]{width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid #e7e5e4;font-size:15px;font-family:inherit;background:#fff}
+.date-picker{display:block;width:100%;height:48px;margin:0 0 10px;padding:10px 12px;border:2px solid #0f766e;border-radius:12px;background:#fff;color:#134e4a;font-size:16px;font-weight:700;font-family:inherit;direction:ltr;text-align:center}
+.date-picker:focus{outline:3px solid #99f6e4;outline-offset:1px}
+.budget-month-notice{background:#134e4a;border:2px solid #134e4a;border-radius:12px;color:#fff;font-size:16px;font-weight:800;text-align:center;padding:12px;margin:0 0 8px}
 label.lb{display:block;font-size:13px;color:#78716c;margin:10px 0 5px}
 /* month */
 .mbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -122,8 +125,10 @@ nav button span{display:block;font-size:19px;margin-bottom:1px}
       <button class="btn ghost sm" id="dYest" style="flex:1;margin-left:6px">امبارح</button>
       <button class="btn ghost sm" id="dOther" style="flex:1">تاريخ تاني</button>
     </div>
-    <input type="date" id="dateIn" class="hide">
+    <label class="lb" for="dateIn">تاريخ المصروف</label>
+    <input type="date" id="dateIn" class="date-picker" aria-label="تاريخ المصروف">
     <input type="text" id="note" placeholder="ملاحظة (اختياري)" style="margin-bottom:10px">
+    <div class="budget-month-notice" id="budgetMonthNotice" role="status" aria-live="polite"></div>
     <button class="btn" id="saveBtn" disabled>سجّل المصروف</button>
     <div class="hint" id="addHint"></div>
   </section>
@@ -347,6 +352,10 @@ function buildKeypad(){
   });
 }
 function renderDateBtns(){
+  var dateInput=el("dateIn");
+  if(dateInput) dateInput.value=S.date;
+  var notice=el("budgetMonthNotice");
+  if(notice && S.date) notice.textContent="هيتحسب على "+monthName(S.date.slice(0,7));
   var t=todayStr(), y=iso(new Date(Date.now()-864e5));
   el("dToday").style.background = S.date===t? "#0f766e":"#fff";
   el("dToday").style.color = S.date===t? "#fff":"#0f766e";
@@ -534,7 +543,15 @@ document.querySelectorAll("#nav button").forEach(function(b){ b.onclick=function
 el("saveBtn").onclick=saveExpense;
 el("dToday").onclick=function(){ S.date=todayStr(); renderDateBtns(); };
 el("dYest").onclick=function(){ S.date=iso(new Date(Date.now()-864e5)); renderDateBtns(); };
-el("dOther").onclick=function(){ el("dateIn").value=S.date; el("dateIn").click(); };
+el("dOther").onclick=function(){
+  var picker=el("dateIn");
+  picker.value=S.date;
+  if(typeof picker.showPicker==="function"){
+    try{ picker.showPicker(); return; }catch(e){}
+  }
+  picker.focus();
+  picker.click();
+};
 el("dateIn").onchange=function(){ if(this.value){ S.date=this.value; renderDateBtns(); } };
 el("mPrev").onclick=function(){ S.month=prevMonth(S.month); loadMonth(); };
 el("mNext").onclick=function(){ S.month=nextMonth(S.month); loadMonth(); };

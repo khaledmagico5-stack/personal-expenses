@@ -96,6 +96,13 @@ nav button span{display:block;font-size:19px;margin-bottom:1px}
 .hint{font-size:12px;color:#a8a29e;margin-top:6px;line-height:1.5}
 .catrow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .catrow input{flex:1}
+/* save guard */
+#savedBar{position:fixed;left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:80;background:#065f46;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.28);display:none;font-size:14px;line-height:1.55}
+#savedBar.show{display:block}
+#savedBar b{font-size:16px}
+#savedBar .meta{opacity:.9;font-size:12.5px;margin-top:2px}
+body.saved-open{padding-bottom:178px}
+#savedBar .x{position:absolute;top:4px;left:6px;background:transparent;border:0;color:#fff;font-size:22px;line-height:1;padding:6px 10px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -219,6 +226,11 @@ nav button span{display:block;font-size:19px;margin-bottom:1px}
 </nav>
 </div>
 
+<div id="savedBar" role="status" aria-live="polite">
+  <div id="savedTxt"></div>
+  <button class="x" id="savedX" aria-label="إخفاء التأكيد">×</button>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -248,6 +260,45 @@ function money(n){ n=Math.round((+n||0)*100)/100; var s=n.toFixed(2).replace(/\.
 function monthName(m){ return MON[+m.slice(5,7)-1]+" "+m.slice(0,4); }
 function el(id){ return document.getElementById(id); }
 function toast(msg){ var t=el("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(function(){t.classList.remove("show")},1800); }
+
+/* ---------- save guard ---------- */
+var saving=false;
+var SAVED_KEY="ps.saved";
+function clock(ts){ var d=new Date(ts), h=d.getHours(), m=("0"+d.getMinutes()).slice(-2), ap=h<12?"ص":"م"; h=h%12; if(h===0)h=12; return h+":"+m+" "+ap; }
+function recentSaves(){
+  try{
+    var a=JSON.parse(localStorage.getItem(SAVED_KEY)||"[]");
+    if(!(a instanceof Array)) return [];
+    var n=Date.now();
+    return a.filter(function(x){ return x && (n-x.t)<180000; });
+  }catch(e){ return []; }
+}
+function rememberSave(v,cat,label){
+  try{
+    var a=recentSaves();
+    a.push({t:Date.now(),a:v,c:cat,l:label});
+    localStorage.setItem(SAVED_KEY, JSON.stringify(a.slice(-8)));
+  }catch(e){}
+}
+function dupSave(v,cat){
+  var hit=null;
+  recentSaves().forEach(function(x){ if(Math.abs((+x.a||0)-v)<0.005 && x.c===cat) hit=x; });
+  return hit;
+}
+function showSaved(v,label,month){
+  var box=el("savedBar"), t=el("savedTxt");
+  var m=String(month||S.month||"").slice(0,7);
+  if(!/^\d{4}-\d{2}$/.test(m)) m=todayStr().slice(0,7);
+  t.innerHTML="";
+  t.appendChild(document.createTextNode("اتسجل ✓ "));
+  var b=document.createElement("b"); b.textContent=money(v)+" "+CUR; t.appendChild(b);
+  t.appendChild(document.createTextNode(" — "+label));
+  var meta=document.createElement("div"); meta.className="meta";
+  meta.textContent=clock(Date.now())+" · الشهر "+monthName(m);
+  t.appendChild(meta);
+  box.classList.add("show");
+  document.body.classList.add("saved-open");
+}
 
 /* ---------- api ---------- */
 function api(params){
@@ -368,7 +419,7 @@ function renderDateBtns(){
 }
 function checkSave(){
   var v=parseFloat(S.amount);
-  el("saveBtn").disabled = !(v>0) || !S.cat;
+  el("saveBtn").disabled = saving || !(v>0) || !S.cat;
 }
 function renderAddHint(){
   var d=S.data, tot=0, bud=0;
@@ -379,18 +430,27 @@ function renderAddHint(){
   el("addHint").textContent = line;
 }
 function saveExpense(){
+  if(saving) return;
   var v=parseFloat(S.amount);
   if(!(v>0)||!S.cat) return;
+  var label=S.cat;
+  var dup=dupSave(v,S.cat);
+  if(dup && !confirm("سجلت «"+label+"» بنفس المبلغ "+money(v)+" "+CUR+" الساعة "+clock(dup.t)+" — من أقل من ٣ دقايق.\nمتأكد إنك عايز تسجله تاني؟")) return;
+  saving=true;
   var btn=el("saveBtn"); btn.disabled=true; btn.innerHTML='<span class="spin"></span> بنسجّل';
+  el("savedBar").classList.remove("show"); document.body.classList.remove("saved-open");
   apiPost({action:"add", date:S.date, person:S.person, category:S.cat, amount:v, note:el("note").value||"", month:S.month})
     .then(function(d){
+      saving=false;
       btn.innerHTML="سجّل المصروف";
-      if(!d.ok){ toast(d.err==="auth"?"رقم السر اتغير. اعمل تحديث للصفحة.":"مش عارف أسجّل، جرّب تاني"); btn.disabled=false; return; }
+      if(!d.ok){ toast(d.err==="auth"?"رقم السر اتغير. اعمل تحديث للصفحة.":"مش عارف أسجّل، جرّب تاني"); checkSave(); return; }
+      var savedMonth=d.month;
+      rememberSave(v,S.cat,label);
       S.data=d; S.month=d.month; S.amount="0"; el("note").value="";
       renderAmount(); renderAll(); checkSave();
-      toast("تم ✓ "+money(v)+" "+CUR+" — "+S.cat);
+      try{ showSaved(v,label,savedMonth); }catch(e){ console.error("savedBar",e); }
     })
-    .catch(function(){ btn.innerHTML="سجّل المصروف"; btn.disabled=false; toast("النت قطع. جرّب تاني."); });
+    .catch(function(){ saving=false; btn.innerHTML="سجّل المصروف"; checkSave(); toast("النت قطع. جرّب تاني."); });
 }
 
 function sumBy(arr, f){ var o={}; arr.forEach(function(e){ o[f(e)]=(o[f(e)]||0)+e.amount; }); return o; }
@@ -541,6 +601,7 @@ function show(scr){
 /* ---------- wire ---------- */
 document.querySelectorAll("#nav button").forEach(function(b){ b.onclick=function(){ show(b.dataset.s); }; });
 el("saveBtn").onclick=saveExpense;
+el("savedX").onclick=function(){ el("savedBar").classList.remove("show"); document.body.classList.remove("saved-open"); };
 el("dToday").onclick=function(){ S.date=todayStr(); renderDateBtns(); };
 el("dYest").onclick=function(){ S.date=iso(new Date(Date.now()-864e5)); renderDateBtns(); };
 el("dOther").onclick=function(){

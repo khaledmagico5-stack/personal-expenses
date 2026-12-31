@@ -97,12 +97,11 @@ nav button span{display:block;font-size:19px;margin-bottom:1px}
 .catrow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .catrow input{flex:1}
 /* save guard */
-#savedBar{position:fixed;left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:80;background:#065f46;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.28);display:none;font-size:14px;line-height:1.55}
+#savedBar{position:relative;background:#065f46;color:#fff;border-radius:14px;padding:12px 14px 12px 44px;margin:0 0 10px;box-shadow:0 2px 8px rgba(0,0,0,.12);display:none;font-size:14px;line-height:1.55}
 #savedBar.show{display:block}
 #savedBar b{font-size:16px}
 #savedBar .meta{opacity:.9;font-size:12.5px;margin-top:2px}
-body.saved-open{padding-bottom:178px}
-#savedBar .x{position:absolute;top:4px;left:6px;background:transparent;border:0;color:#fff;font-size:22px;line-height:1;padding:6px 10px;cursor:pointer}
+#savedBar .x{position:absolute;top:2px;left:2px;background:transparent;border:0;color:#fff;font-size:22px;line-height:1;padding:8px 12px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -136,7 +135,11 @@ body.saved-open{padding-bottom:178px}
     <input type="date" id="dateIn" class="date-picker" aria-label="تاريخ المصروف">
     <input type="text" id="note" placeholder="ملاحظة (اختياري)" style="margin-bottom:10px">
     <div class="budget-month-notice" id="budgetMonthNotice" role="status" aria-live="polite"></div>
-    <button class="btn" id="saveBtn" disabled>سجّل المصروف</button>
+    <div id="savedBar" role="status" aria-live="polite">
+  <div id="savedTxt"></div>
+  <button class="x" id="savedX" aria-label="إخفاء التأكيد">×</button>
+</div>
+<button class="btn" id="saveBtn" disabled>سجّل المصروف</button>
     <div class="hint" id="addHint"></div>
   </section>
 
@@ -226,11 +229,6 @@ body.saved-open{padding-bottom:178px}
 </nav>
 </div>
 
-<div id="savedBar" role="status" aria-live="polite">
-  <div id="savedTxt"></div>
-  <button class="x" id="savedX" aria-label="إخفاء التأكيد">×</button>
-</div>
-
 <div id="toast"></div>
 
 <script>
@@ -297,7 +295,8 @@ function showSaved(v,label,month){
   meta.textContent=clock(Date.now())+" · الشهر "+monthName(m);
   t.appendChild(meta);
   box.classList.add("show");
-  document.body.classList.add("saved-open");
+  var grown=box.getBoundingClientRect().height+10;
+  if(grown>0){ try{ window.scrollBy(0, grown); }catch(e){} }
 }
 
 /* ---------- api ---------- */
@@ -438,7 +437,7 @@ function saveExpense(){
   if(dup && !confirm("سجلت «"+label+"» بنفس المبلغ "+money(v)+" "+CUR+" الساعة "+clock(dup.t)+" — من أقل من ٣ دقايق.\nمتأكد إنك عايز تسجله تاني؟")) return;
   saving=true;
   var btn=el("saveBtn"); btn.disabled=true; btn.innerHTML='<span class="spin"></span> بنسجّل';
-  el("savedBar").classList.remove("show"); document.body.classList.remove("saved-open");
+  el("savedBar").classList.remove("show");
   apiPost({action:"add", date:S.date, person:S.person, category:S.cat, amount:v, note:el("note").value||"", month:S.month})
     .then(function(d){
       saving=false;
@@ -601,7 +600,7 @@ function show(scr){
 /* ---------- wire ---------- */
 document.querySelectorAll("#nav button").forEach(function(b){ b.onclick=function(){ show(b.dataset.s); }; });
 el("saveBtn").onclick=saveExpense;
-el("savedX").onclick=function(){ el("savedBar").classList.remove("show"); document.body.classList.remove("saved-open"); };
+el("savedX").onclick=function(){ el("savedBar").classList.remove("show"); };
 el("dToday").onclick=function(){ S.date=todayStr(); renderDateBtns(); };
 el("dYest").onclick=function(){ S.date=iso(new Date(Date.now()-864e5)); renderDateBtns(); };
 el("dOther").onclick=function(){

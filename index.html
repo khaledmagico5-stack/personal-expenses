@@ -346,7 +346,10 @@ function tryCode(){
         el("gate").classList.add("hide"); el("app").classList.remove("hide");
         start(d);
       } else {
-        gateBuf=""; drawGate(); el("gateMsg").textContent="الرقم غلط. جرّب تاني.";
+        gateBuf=""; drawGate();
+        el("gateMsg").textContent = (d && d.err==="locked")
+          ? "مقفول. جرّب تاني بعد " + (d.mins||15) + " دقيقة."
+          : "الرقم غلط. جرّب تاني.";
       }
     })
     .catch(function(){ el("gateMsg").textContent="مش عارف أوصل. اتأكد من النت."; gateBuf=""; drawGate(); });
@@ -355,7 +358,7 @@ function tryCode(){
 /* ---------- app ---------- */
 function start(d){
   if(!S.month) S.month = d.month || thisMonth();
-  if(!S.bMonth) S.bMonth = nextMonth(S.month);
+  if(!S.bMonth) S.bMonth = S.month; // الميزانية تفتح على الشهر المختار
   S.data = d;
   if(!S.cat && d.cats.length) S.cat = d.cats[0];
   renderAll();
@@ -442,7 +445,7 @@ function saveExpense(){
     .then(function(d){
       saving=false;
       btn.innerHTML="سجّل المصروف";
-      if(!d.ok){ toast(d.err==="auth"?"رقم السر اتغير. اعمل تحديث للصفحة.":"مش عارف أسجّل، جرّب تاني"); checkSave(); return; }
+      if(!d.ok){ toast(d.err==="locked"?"مقفول مؤقتًا. جرّب تاني بعد شوية.":(d.err==="auth"?"رقم السر اتغير. اعمل تحديث للصفحة.":"مش عارف أسجّل، جرّب تاني")); checkSave(); return; }
       var savedMonth=d.month;
       rememberSave(v,S.cat,label);
       S.data=d; S.month=d.month; S.amount="0"; el("note").value="";

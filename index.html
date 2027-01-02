@@ -96,6 +96,9 @@ nav button span{display:block;font-size:19px;margin-bottom:1px}
 .hint{font-size:12px;color:#a8a29e;margin-top:6px;line-height:1.5}
 .catrow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .catrow input{flex:1}
+.cathead{display:flex;justify-content:space-between;font-weight:600;font-size:13.5px;margin:10px 0 4px;color:#0f766e}
+.catrow.sub input{background:#fbfaf8}
+.catrow.subtotal{font-weight:600;color:#0f766e;border-top:1px dashed #e7e5e4;padding-top:6px;margin-top:2px}
 /* save guard */
 #savedBar{position:relative;background:#065f46;color:#fff;border-radius:14px;padding:12px 14px 12px 44px;margin:0 0 10px;box-shadow:0 2px 8px rgba(0,0,0,.12);display:none;font-size:14px;line-height:1.55}
 #savedBar.show{display:block}
@@ -126,6 +129,7 @@ nav button span{display:block;font-size:19px;margin-bottom:1px}
     <div class="amountbox"><div id="amt"><span class="cur">ج.م</span> 0</div></div>
     <div class="kp" id="kp"></div>
     <div class="chips" id="catChips"></div>
+    <div class="chips hide" id="subChips"></div>
     <div class="row" style="margin:8px 0 10px">
       <button class="btn ghost sm" id="dToday" style="flex:1;margin-left:6px">اليوم</button>
       <button class="btn ghost sm" id="dYest" style="flex:1;margin-left:6px">امبارح</button>
@@ -205,6 +209,19 @@ nav button span{display:block;font-size:19px;margin-bottom:1px}
       <button class="btn sm" id="catSave" style="margin-top:8px">احفظ الفئات</button>
     </div>
     <div class="card">
+      <b style="font-size:15px">البنود الفرعية</b>
+      <div class="hint" style="margin-top:4px">تحت كل فئة تقدر تعمل بنود صغيرة، ولكل بند ميزانيته. لو مسجلتش بند، المصروف بيتحسب على الفئة نفسها.</div>
+      <label class="lb">الفئة</label>
+      <select id="subCat"></select>
+      <div id="subRows" style="margin-top:10px"></div>
+      <div class="row" style="margin-top:8px">
+        <input id="subNew" placeholder="اسم البند الجديد" style="flex:1;margin:0">
+        <button class="btn sm" id="subAdd" style="margin-right:6px">+ زوّد</button>
+      </div>
+      <button class="btn sm" id="subSave" style="margin-top:10px">احفظ البنود</button>
+      <div class="hint" id="subHint"></div>
+    </div>
+    <div class="card">
       <b style="font-size:15px">رقم السر</b>
       <div class="hint" style="margin-top:4px">6 أرقام. بيتطلب مرة واحدة على كل موبايل.</div>
       <label class="lb">الرقم الجديد</label>
@@ -240,6 +257,9 @@ var S = {
   code: localStorage.getItem("ps.code") || "",
   month: null,
   bMonth: null,
+  budS: {},
+  subsDraft: null,
+  sub: "",
   bud: {},
   person: localStorage.getItem("ps.person") || "p1",
   cat: null,
@@ -371,7 +391,7 @@ function renderAll(){
   el("whoTop").textContent = monthName(S.month);
   el("setP1").value = d.people.p1;
     renderChips(); renderAmount(); renderDateBtns(); renderAddHint();
-  renderMonth(); renderBudget(); renderCatsSettings();
+  renderMonth(); renderBudget(); renderCatsSettings(); renderSubChips(); renderSubsSettings();
 }
 
 function renderChips(){
@@ -379,7 +399,7 @@ function renderChips(){
   S.data.cats.forEach(function(c){
     var b=document.createElement("button");
     b.className="chip"+(S.cat===c?" on":""); b.textContent=c;
-    b.onclick=function(){ S.cat=c; renderChips(); renderAddHint(); checkSave(); };
+    b.onclick=function(){ S.cat=c; S.sub=""; renderChips(); renderSubChips(); renderAddHint(); checkSave(); };
     box.appendChild(b);
   });
 }
@@ -431,6 +451,25 @@ function renderAddHint(){
   if(bud>0) line += " من "+money(bud);
   el("addHint").textContent = line;
 }
+function catSubs(c){ return (S.data && S.data.subs && S.data.subs[c]) || []; }
+function renderSubChips(){
+  var box=el("subChips"); if(!box) return;
+  box.innerHTML="";
+  var subs=catSubs(S.cat);
+  if(!subs.length){ box.classList.add("hide"); return; }
+  box.classList.remove("hide");
+  var none=document.createElement("button");
+  none.className="chip"+(S.sub===""?" on":""); none.textContent="بدون بند";
+  none.onclick=function(){ S.sub=""; renderSubChips(); renderAddHint(); };
+  box.appendChild(none);
+  subs.forEach(function(x){
+    var b=document.createElement("button");
+    b.className="chip"+(S.sub===x?" on":""); b.textContent=x;
+    b.onclick=function(){ S.sub=x; renderSubChips(); renderAddHint(); };
+    box.appendChild(b);
+  });
+}
+
 function saveExpense(){
   if(saving) return;
   var v=parseFloat(S.amount);
@@ -441,15 +480,15 @@ function saveExpense(){
   saving=true;
   var btn=el("saveBtn"); btn.disabled=true; btn.innerHTML='<span class="spin"></span> بنسجّل';
   el("savedBar").classList.remove("show");
-  apiPost({action:"add", date:S.date, person:S.person, category:S.cat, amount:v, note:el("note").value||"", month:S.month})
+  apiPost({action:"add", date:S.date, person:S.person, category:S.cat, sub:S.sub||"", amount:v, note:el("note").value||"", month:S.month})
     .then(function(d){
       saving=false;
       btn.innerHTML="سجّل المصروف";
       if(!d.ok){ toast(d.err==="locked"?"مقفول مؤقتًا. جرّب تاني بعد شوية.":(d.err==="auth"?"رقم السر اتغير. اعمل تحديث للصفحة.":"مش عارف أسجّل، جرّب تاني")); checkSave(); return; }
       var savedMonth=d.month;
       rememberSave(v,S.cat,label);
-      S.data=d; S.month=d.month; S.amount="0"; el("note").value="";
-      renderAmount(); renderAll(); checkSave();
+      S.data=d; S.month=d.month; S.amount="0"; el("note").value=""; S.sub="";
+      renderAmount(); renderAll(); renderSubChips(); checkSave();
       try{ showSaved(v,label,savedMonth); }catch(e){ console.error("savedBar",e); }
     })
     .catch(function(){ saving=false; btn.innerHTML="سجّل المصروف"; checkSave(); toast("النت قطع. جرّب تاني."); });
@@ -529,39 +568,65 @@ function renderBudget(){
   var d=S.data;
   el("bLabel").textContent = monthName(S.bMonth);
   var box=el("budRows"); box.innerHTML="";
-  var total=0;
   var bset = S.bud[S.bMonth];
-  if(!bset){ bset = (S.bMonth===d.month)? (d.budgets||{}) : null; }
+  var bsub = S.budS[S.bMonth];
+  if(!bset){
+    bset = (S.bMonth===d.month)? (d.budgets||{}) : null;
+    bsub = (S.bMonth===d.month)? (d.subBudgets||{}) : null;
+  }
   if(!bset){ box.innerHTML='<div class="muted" style="padding:14px 4px">بنحمل ميزانية الشهر ده…</div>'; el("budTotal").textContent="—"; return; }
+  bsub = bsub||{};
   var cats = d.cats.slice();
   Object.keys(bset).forEach(function(k){ if(cats.indexOf(k)<0) cats.push(k); });
+  Object.keys(bsub).forEach(function(k){ if(cats.indexOf(k)<0) cats.push(k); });
+  var q = function(x){ return String(x).replace(/"/g,'\\"'); };
   cats.forEach(function(c){
-    var v = (bset[c]!=null)? bset[c] : "";
-    total += +v||0;
-    var prev = (S.bMonth===prevMonth(d.month) || true)? (d.prevSpend&&d.prevSpend[c]) : null;
-    var div=document.createElement("div"); div.className="catrow";
-    var hint = "";
-    if(S.bMonth===d.month && d.prevSpend && d.prevSpend[c]) hint = '<div class="muted" style="font-size:11px;width:100%;margin-top:-4px">صرفت الشهر اللي فات: '+money(d.prevSpend[c])+'</div>';
-    div.innerHTML='<div style="width:42%;font-size:14px">'+c+'</div>'+
-      '<input type="number" inputmode="decimal" min="0" step="1" data-cat="'+c+'" value="'+(v===""?"":v)+'" placeholder="0">';
-    box.appendChild(div);
-    if(hint){ var h=document.createElement("div"); h.innerHTML=hint; h.style.marginTop="-4px"; box.appendChild(h); }
+    var subs=(d.subs||{})[c]||[];
+    if(subs.length){
+      var head=document.createElement("div"); head.className="cathead";
+      head.innerHTML='<span>'+c+'</span><b data-tot="'+q(c)+'">0</b>';
+      box.appendChild(head);
+      subs.forEach(function(sn){
+        var v=(bsub[c] && bsub[c][sn]!=null)? bsub[c][sn] : "";
+        var div=document.createElement("div"); div.className="catrow sub";
+        div.innerHTML='<div style="width:46%;font-size:13.5px;padding-right:10px">↳ '+sn+'</div>'+
+          '<input type="number" inputmode="decimal" min="0" step="1" data-cat="'+q(c)+'" data-sub="'+q(sn)+'" value="'+(v===""?"":v)+'" placeholder="0">';
+        box.appendChild(div);
+      });
+      var tot=document.createElement("div"); tot.className="catrow subtotal";
+      tot.innerHTML='<div style="width:46%;font-size:13px">إجمالي '+c+'</div><div data-sum="'+q(c)+'" style="font-size:13.5px">0</div>';
+      box.appendChild(tot);
+    } else {
+      var v2=(bset[c]!=null)? bset[c] : "";
+      var div2=document.createElement("div"); div2.className="catrow";
+      div2.innerHTML='<div style="width:42%;font-size:14px">'+c+'</div>'+
+        '<input type="number" inputmode="decimal" min="0" step="1" data-cat="'+q(c)+'" data-sub="" value="'+(v2===""?"":v2)+'" placeholder="0">';
+      box.appendChild(div2);
+    }
   });
-  el("budTotal").textContent = money(total)+" "+CUR;
-  box.querySelectorAll("input").forEach(function(inp){
-    inp.oninput=function(){
-      var t=0; box.querySelectorAll("input").forEach(function(i){ t+= +i.value||0; });
-      el("budTotal").textContent = money(t)+" "+CUR;
-    };
-  });
+  function refresh(){
+    var grand=0;
+    cats.forEach(function(c){
+      var subs=(d.subs||{})[c]||[];
+      if(!subs.length) return;
+      var t=0;
+      box.querySelectorAll('input[data-cat="'+q(c)+'"]').forEach(function(i){ t += +i.value||0; });
+      var sum=box.querySelector('[data-sum="'+q(c)+'"]'); if(sum) sum.textContent = money(t)+" "+CUR;
+      var hd=box.querySelector('[data-tot="'+q(c)+'"]'); if(hd) hd.textContent = money(t)+" "+CUR;
+    });
+    box.querySelectorAll("input").forEach(function(i){ grand += +i.value||0; });
+    el("budTotal").textContent = money(grand)+" "+CUR;
+  }
+  box.querySelectorAll("input").forEach(function(inp){ inp.oninput=refresh; });
+  refresh();
 }
 function saveBudget(){
   var items=[];
-  el("budRows").querySelectorAll("input").forEach(function(i){ items.push({category:i.dataset.cat, amount:+i.value||0}); });
+  el("budRows").querySelectorAll("input").forEach(function(i){ items.push({category:i.dataset.cat, sub:i.dataset.sub||"", amount:+i.value||0}); });
   el("budHint").textContent="بنحفظ…";
   apiPost({action:"budget", month:S.bMonth, items:items}).then(function(d){
     if(!d.ok){ el("budHint").textContent="مش عارف أحفظ، جرّب تاني."; return; }
-    S.bud[S.bMonth]=d.budgets||{};
+    S.bud[S.bMonth]=d.budgets||{}; S.budS[S.bMonth]=d.subBudgets||{};
     if(d.month===S.month){ S.data=d; }
     el("budHint").textContent="اتحفظ ✓";
     renderAll(); toast("الميزانية اتحفظت");
@@ -572,7 +637,7 @@ function copyBudget(){
   if(!confirm("أنسخ ميزانية "+monthName(from)+" لـ "+monthName(S.bMonth)+"؟ (هيستبدل الموجود)")) return;
   apiPost({action:"copyBudget", from:from, to:S.bMonth}).then(function(d){
     if(!d.ok){ el("budHint").textContent="مفيش ميزانية للشهر اللي فات."; return; }
-    S.bud[S.bMonth]=d.budgets||{};
+    S.bud[S.bMonth]=d.budgets||{}; S.budS[S.bMonth]=d.subBudgets||{};
     if(d.month===S.month){ S.data=d; }
     renderBudget();
     el("budHint").textContent = d.copied? ("اتنسخ "+d.copied+" فئة. عدّل اللي تحبه واحفظ.") : "الشهر اللي فات مفيهوش ميزانية.";
@@ -580,6 +645,46 @@ function copyBudget(){
   });
 }
 
+function subsDraft(){
+  if(!S.subsDraft){
+    var m={};
+    Object.keys(S.data.subs||{}).forEach(function(k){ m[k]=(S.data.subs[k]||[]).slice(); });
+    S.subsDraft=m;
+  }
+  return S.subsDraft;
+}
+function renderSubsSettings(){
+  var sel=el("subCat"); if(!sel) return;
+  var cats=S.data.cats, cur=sel.value;
+  sel.innerHTML="";
+  cats.forEach(function(c){ var o=document.createElement("option"); o.value=c; o.textContent=c; sel.appendChild(o); });
+  if(cur && cats.indexOf(cur)>=0) sel.value=cur;
+  renderSubRows();
+}
+function renderSubRows(){
+  var c=el("subCat").value; var box=el("subRows"); if(!box) return;
+  box.innerHTML="";
+  var list=subsDraft()[c]||[];
+  if(!list.length){ box.innerHTML='<div class="muted" style="font-size:12.5px">مفيش بنود تحت الفئة دي.</div>'; return; }
+  list.forEach(function(n,i){
+    var div=document.createElement("div"); div.className="row"; div.style.margin="6px 0";
+    div.innerHTML='<div style="flex:1;font-size:14px">'+n+'</div>';
+    var x=document.createElement("button"); x.className="btn ghost sm"; x.textContent="✕";
+    x.onclick=function(){ var dd=subsDraft(); dd[c].splice(i,1); renderSubRows(); };
+    div.appendChild(x); box.appendChild(div);
+  });
+}
+function saveSubs(){
+  var dd=subsDraft(), items=[];
+  Object.keys(dd).forEach(function(c){ (dd[c]||[]).forEach(function(n){ if(String(n).trim()) items.push({category:c, name:String(n).trim(), active:1}); }); });
+  el("subHint").textContent="بنحفظ…";
+  apiPost({action:"subs", items:items, month:S.month}).then(function(d){
+    if(!d.ok){ el("subHint").textContent="مش عارف أحفظ، جرّب تاني."; return; }
+    S.data=d; S.subsDraft=null;
+    el("subHint").textContent="اتحفظ ✓";
+    renderAll(); toast("البنود اتحفظت");
+  }).catch(function(){ el("subHint").textContent="النت قطع."; });
+}
 function renderCatsSettings(){
   var box=el("catRows"); box.innerHTML="";
   (S.catDraft || S.data.cats).forEach(function(c,i){
@@ -620,7 +725,7 @@ el("mPrev").onclick=function(){ S.month=prevMonth(S.month); loadMonth(); };
 el("mNext").onclick=function(){ S.month=nextMonth(S.month); loadMonth(); };
 function loadB(m){
   api({code:S.code, month:m}).then(function(d){
-    if(d && d.ok){ S.bud[m]=d.budgets||{}; if(m===S.bMonth) renderBudget(); }
+    if(d && d.ok){ S.bud[m]=d.budgets||{}; S.budS[m]=d.subBudgets||{}; if(m===S.bMonth) renderBudget(); }
     else if(d && d.err==="auth"){ localStorage.removeItem("ps.code"); location.reload(); }
     else { S.bud[m]={}; if(m===S.bMonth) renderBudget(); }
   }).catch(function(){ S.bud[m]={}; if(m===S.bMonth) renderBudget(); });
@@ -643,6 +748,15 @@ el("catSave").onclick=function(){
     else toast("مش عارف أحفظ");
   });
 };
+el("subCat").onchange=renderSubRows;
+el("subAdd").onclick=function(){
+  var c=el("subCat").value, v=el("subNew").value.trim();
+  if(!c||!v) return;
+  var dd=subsDraft(); if(!dd[c]) dd[c]=[];
+  if(dd[c].indexOf(v)>=0){ toast("البند موجود"); return; }
+  dd[c].push(v); el("subNew").value=""; renderSubRows();
+};
+el("subSave").onclick=saveSubs;
 el("setCode").onclick=function(){
   var a=el("newCode").value.trim(), b=el("newCode2").value.trim();
   if(!/^\d{6}$/.test(a)){ toast("6 أرقام بالظبط"); return; }
